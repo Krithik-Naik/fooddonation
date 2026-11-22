@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block title %}FoodShare — Save food, share hope{% endblock %}
+{% block content %}
+{% set share_food_url = url_for('new_donation') if current_user and current_user.role == 'donor' else url_for('register', role='donor', next=url_for('new_donation')) %}
+{% set find_food_url = url_for('receiver_dashboard') if current_user and current_user.role == 'receiver' else url_for('register', role='receiver', next=url_for('receiver_dashboard')) %}
+<section class="hero">
+  <div class="hero-copy">
+    <span class="eyebrow"><span class="eyebrow-dot"></span> GOOD FOOD. GOOD NEIGHBOURS.</span>
+    <h1>Save food.<br><span>Share hope.</span></h1>
+    <p>Every day, good food goes to waste while neighbours go without. We're bringing them together, one meal at a time.</p>
+    <div class="hero-actions"><a class="button" href="{{ share_food_url }}">I have food to share <span>↗</span></a><a class="button button-light" href="{{ find_food_url }}">Find food nearby</a></div>
+    <div class="hero-proof"><div class="avatar-stack"><span>M</span><span>A</span><span>J</span><span>+</span></div><p><strong>A little kindness goes a long way.</strong><br>Join your local food-sharing community.</p></div>
+  </div>
+  <div class="hero-visual">
+    <img class="hero-photo" src="https://images.unsplash.com/photo-1547592180-85f173990554?auto=format&fit=crop&w=1100&q=85" alt="Freshly prepared, nourishing food ready to share">
+    <div class="photo-badge"><span class="badge-icon">✳</span><span><strong>Good food, shared</strong><small>Right in your neighbourhood</small></span></div>
+    <span class="hero-scribble" aria-hidden="true">made for<br>each other <b>↗</b></span>
+  </div><span class="hero-decoration" aria-hidden="true">✳</span>
+</section>
+<section class="impact-strip">
+  <div class="impact-intro"><span class="eyebrow">SMALL ACTS, BIG IMPACT</span><p>Community care,<br>measured in meals.</p></div>
+  <div class="impact-item"><strong>{{ stats.meals|int }}</strong><span>portions shared*</span></div><div class="impact-item"><strong>{{ stats.donations }}</strong><span>food offers listed</span></div><div class="impact-item"><strong>{{ stats.partners }}</strong><span>generous food donors</span></div>
+  <small class="impact-note">* Based on portions reserved through FoodShare.</small>
+</section>
+<section class="mission-band"><div class="mission-art"><img src="https://images.unsplash.com/photo-1488459716781-31db52582fe9?auto=format&fit=crop&w=900&q=85" alt="A table filled with colourful fresh produce"></div><div class="mission-copy"><span class="eyebrow">A BETTER KIND OF LEFTOVER</span><h2>It's not extra.<br>It's <span>enough to share.</span></h2><p>We believe access to nourishing food shouldn't depend on luck, and good food shouldn't end up in the bin. FoodShare gives neighbours an easy, trusted way to make sure it doesn't.</p><a class="text-link" href="{{ url_for('about') }}">Get to know our mission <span>↗</span></a></div><span class="mission-star" aria-hidden="true">✳</span></section>
+<section class="section listings-section" id="available-food">
+  <div class="section-title-row"><div><span class="eyebrow">FRESH FROM YOUR COMMUNITY</span><h2>Good food, <span>up for grabs.</span></h2></div><a class="text-link" href="{{ url_for('register', role='receiver') }}">See what's nearby <span>↗</span></a></div>
+  <div class="food-grid">{% for donation in donations %}
+    <article class="food-card"><a class="food-image" href="{{ url_for('donation_details', donation_id=donation.id) }}">{% if donation.image %}<img src="{{ url_for('static', filename='uploads/' ~ donation.image) }}" alt="{{ donation.food_name }}">{% else %}<img src="https://images.unsplash.com/photo-1547592180-85f173990554?auto=format&fit=crop&w=700&q=80" alt="Fresh food donation">{% endif %}<span class="food-category">{{ donation.category }}</span></a>
+      <div class="food-card-body"><span class="food-location">{% if current_user %}⌖ {{ donation.pickup_address }}{% else %}⌖ Available in your community{% endif %}</span><h3>{{ donation.food_name }}</h3><div class="food-meta"><span>{{ donation.quantity_remaining|int if donation.quantity_remaining == donation.quantity_remaining|int else donation.quantity_remaining }} {{ donation.quantity_unit }} left</span><a href="{{ url_for('donation_details', donation_id=donation.id) }}">View food ↗</a></div></div></article>
+  {% else %}<div class="empty-state"><span>♧</span><h3>Good things are on their way</h3><p>There aren't any active food offers just yet. Check back soon or help by sharing a meal.</p><a class="button button-small" href="{{ share_food_url }}">Share food</a></div>{% endfor %}</div>
+</section>
+<section class="cta-band"><div><span class="eyebrow eyebrow-light">A LITTLE GOOD GOES A LONG WAY</span><h2>There's a place for<br>everyone at this table.</h2></div><div class="cta-actions"><a class="button button-white" href="{{ share_food_url }}">Share surplus food <span>↗</span></a><a class="cta-secondary" href="{{ find_food_url }}">I'm looking for food <span>↗</span></a></div><span class="cta-flower" aria-hidden="true">✳</span></section>
+{% endblock %}
