@@ -245,6 +245,11 @@ class FoodShareWorkflowTests(unittest.TestCase):
             "Pantry", "Frozen", "Beverages", "Snacks", "Meat", "Seafood", "Other",
         ):
             self.assertIn(category.encode(), response.data)
+        self.assertIn(b'id="pickup-state"', response.data)
+        self.assertIn(b'id="pickup-district"', response.data)
+        self.assertIn(b'data-search-district', response.data)
+        self.assertIn(b"<option>Karnataka</option>", response.data)
+        self.assertIn(b"<option>Andhra Pradesh</option>", response.data)
 
     def test_receiver_login_opens_food_finder(self):
         self.register("receiver@example.test", "receiver", "A Receiver")
@@ -355,6 +360,7 @@ class FoodShareWorkflowTests(unittest.TestCase):
             "preparation_datetime": (now - timedelta(hours=1)).isoformat(timespec="minutes"),
             "expiry_datetime": (now + timedelta(hours=8)).isoformat(timespec="minutes"),
             "pickup_address": "Main Street",
+            "pickup_places": ["Taluk, Bengaluru Urban, Karnataka, India", "Town, Bengaluru Urban, Karnataka, India"],
             "availability_time": "Today",
         }, follow_redirects=True)
         self.assertEqual(response.status_code, 200)
@@ -363,6 +369,10 @@ class FoodShareWorkflowTests(unittest.TestCase):
             donation = FoodDonation.query.one()
             donation_id = donation.id
             self.assertEqual(donation.status, "pending")
+            self.assertEqual(
+                donation.pickup_address,
+                "Taluk, Bengaluru Urban, Karnataka, India | Town, Bengaluru Urban, Karnataka, India",
+            )
 
         self.client.post("/logout", data={"csrf_token": self.csrf_token(path="/donor")})
         self.login("admin@example.test", "SecureAdminPassword2026!")

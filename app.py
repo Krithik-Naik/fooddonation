@@ -266,20 +266,34 @@ def create_app(test_config=None):
             name = form.get("food_name", "").strip()
             category = form.get("category", "")
             description = form.get("description", "").strip()
-            address = form.get("pickup_address", "").strip()
+            selected_places = [place.strip() for place in form.getlist("pickup_places") if place.strip()]
+            address = " | ".join(selected_places) if selected_places else form.get("pickup_address", "").strip()
             unit = form.get("quantity_unit", "").strip()
             availability = form.get("availability_time", "").strip()
             try:
-                quantity = float(form.get("quantity", ""))
+                quantity_value = form.get("quantity", "").strip()
+                quantity = float(quantity_value) if quantity_value else 1.0
                 people_served = int(form.get("people_served", "")) if form.get("people_served", "").strip() else None
-                prepared = parse_datetime(form.get("preparation_datetime", ""))
-                expiry = parse_datetime(form.get("expiry_datetime", ""))
+                prepared = parse_donation_datetime(
+                    form.get("preparation_datetime", ""),
+                    form.get("preparation_date", ""),
+                    form.get("preparation_time", ""),
+                    form.get("preparation_period", ""),
+                )
+                expiry = parse_donation_datetime(
+                    form.get("expiry_datetime", ""),
+                    form.get("expiry_date", ""),
+                    form.get("expiry_time", ""),
+                    form.get("expiry_period", ""),
+                )
                 latitude, longitude = parse_coordinates(form.get("latitude", ""), form.get("longitude", ""))
             except (ValueError, TypeError):
                 flash("Check the quantity, people served, dates, and map coordinates.", "error")
                 return render_template("donation_form.html")
             if not name or len(name) > 120 or category not in ALLOWED_CATEGORIES or not address:
                 flash("Food name, a valid category, and pickup address are required.", "error")
+            elif len(address) > 300:
+                flash("The pickup address must be 300 characters or fewer. Select fewer places or enter a shorter address.", "error")
             elif quantity <= 0 or quantity > 100000 or (people_served is not None and people_served <= 0):
                 flash("Quantity and people served must be positive values.", "error")
             elif expiry <= utcnow() or prepared > expiry:
@@ -748,6 +762,25 @@ def parse_datetime(value):
     if parsed.tzinfo:
         parsed = parsed.astimezone().replace(tzinfo=None)
     return parsed
+
+
+def parse_donation_datetime(legacy_value, date_value, time_value, period):
+    if date_value or time_value or period:
+        if not date_value or not time_value or period not in ("AM", "PM"):
+            raise ValueError("Incomplete date and time")
+        if not re.fullmatch(r"(0?[1-9]|1[0-2]):[0-5][0-9]", time_value):
+            raise ValueError("Invalid 12-hour time")
+        hour_text, minute_text = time_value.split(":")
+        hour = int(hour_text)
+        if period == "AM":
+            hour = 0 if hour == 12 else hour
+        else:
+            hour = 12 if hour == 12 else hour + 12
+        date_parts = [int(part) for part in date_value.split("-")]
+        if len(date_parts) != 3:
+            raise ValueError("Invalid date")
+        return datetime(date_parts[0], date_parts[1], date_parts[2], hour, int(minute_text))
+    return parse_datetime(legacy_value)
 
 
 def parse_coordinates(latitude, longitude):
