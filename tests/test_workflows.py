@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from datetime import datetime, timedelta
 
-from app import create_app
+from app import create_app, parse_donation_datetime
 from models import (
     ContactMessage, ContentReport, FoodDonation, FoodRequest, Notification, User, db,
 )
@@ -610,6 +610,57 @@ class FoodShareWorkflowTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         with self.app.app_context():
             self.assertEqual(db.session.get(FoodDonation, donation_id).status, "expired")
+    def test_admin_can_reset_a_member_password(self):
+        with self.app.app_context():
+            member = User(full_name="Reset Member", email="reset-member@example.test", role="receiver")
+            member.set_password("OldPassword123!")
+            db.session.add(member)
+            db.session.commit()
+            member_id = member.id
+
+        self.login("admin@example.test", "SecureAdminPassword2026!")
+        token = self.csrf_token(path="/admin")
+        response = self.client.post(
+            f"/admin/users/{member_id}/reset-password",
+            data={
+                "csrf_token": token,
+                "password": "NewPassword123!",
+                "confirm_password": "NewPassword123!",
+            },
+            follow_redirects=True,
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b"password was reset successfully", response.data)
+
+        with self.app.app_context():
+            member = db.session.get(User, member_id)
+            self.assertTrue(member.check_password("NewPassword123!"))
+            self.assertFalse(member.check_password("OldPassword123!"))
+
+    def test_ist_donation_time_is_stored_as_utc(self):
+        utc_value = parse_donation_datetime("", "2026-11-27", "12:30", "PM")
+        self.assertEqual(utc_value.strftime("%Y-%m-%d %H:%M"), "2026-11-27 07:00")
+
+    def test_admin_can_reset_an_admin_account_password(self):
+        self.login("admin@example.test", "SecureAdminPassword2026!")
+        with self.app.app_context():
+            admin = User.query.filter_by(email="admin@example.test").one()
+            admin_id = admin.id
+
+        token = self.csrf_token(path="/admin")
+        response = self.client.post(
+            f"/admin/users/{admin_id}/reset-password",
+            data={
+                "csrf_token": token,
+                "password": "ResetAdminPassword2026!",
+                "confirm_password": "ResetAdminPassword2026!",
+            },
+            follow_redirects=True,
+        )
+        self.assertEqual(response.status_code, 200)
+        with self.app.app_context():
+            admin = db.session.get(User, admin_id)
+            self.assertTrue(admin.check_password("ResetAdminPassword2026!"))
 
 
 if __name__ == "__main__":

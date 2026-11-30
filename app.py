@@ -4,7 +4,7 @@ import os
 import re
 import secrets
 import uuid
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from functools import wraps
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -51,6 +51,20 @@ def create_app(test_config=None):
         if db_path and db_path != ":memory:":
             Path(db_path).parent.mkdir(parents=True, exist_ok=True)
     db.init_app(app)
+
+    india_timezone = timezone(timedelta(hours=5, minutes=30))
+
+    @app.template_filter("localtime")
+    def localtime(value):
+        if value is None:
+            return None
+        if value.tzinfo is None:
+            value = value.replace(tzinfo=timezone.utc)
+        return value.astimezone(india_timezone).replace(tzinfo=None)
+
+    @app.template_filter("strftime")
+    def format_datetime(value, format_string):
+        return value.strftime(format_string) if value is not None else "—"
 
     @app.context_processor
     def inject_shared_data():
@@ -614,6 +628,22 @@ def create_app(test_config=None):
         flash(f"{name}'s account and associated records were deleted.", "success")
         return redirect(url_for("admin_dashboard") + "#users")
 
+    @app.route("/admin/users/<int:user_id>/reset-password", methods=["POST"])
+    @role_required("admin")
+    def reset_user_password(user_id):
+        user = db.get_or_404(User, user_id)
+        password = request.form.get("password", "")
+        confirm = request.form.get("confirm_password", "")
+        if len(password) < 10:
+            flash("Use a password with at least 10 characters.", "error")
+        elif password != confirm:
+            flash("The passwords do not match.", "error")
+        else:
+            user.set_password(password)
+            db.session.commit()
+            flash(f"{user.full_name}'s password was reset successfully.", "success")
+        return redirect(url_for("admin_dashboard") + "#users")
+
     @app.route("/admin/donations/<int:donation_id>/moderate", methods=["POST"])
     @role_required("admin")
     def moderate_donation(donation_id):
@@ -759,9 +789,10 @@ def valid_phone(value):
 
 def parse_datetime(value):
     parsed = datetime.fromisoformat(value)
+    india_timezone = timezone(timedelta(hours=5, minutes=30))
     if parsed.tzinfo:
-        parsed = parsed.astimezone().replace(tzinfo=None)
-    return parsed
+        return parsed.astimezone(timezone.utc).replace(tzinfo=None)
+    return parsed.replace(tzinfo=india_timezone).astimezone(timezone.utc).replace(tzinfo=None)
 
 
 def parse_donation_datetime(legacy_value, date_value, time_value, period):
@@ -779,7 +810,9 @@ def parse_donation_datetime(legacy_value, date_value, time_value, period):
         date_parts = [int(part) for part in date_value.split("-")]
         if len(date_parts) != 3:
             raise ValueError("Invalid date")
-        return datetime(date_parts[0], date_parts[1], date_parts[2], hour, int(minute_text))
+        india_timezone = timezone(timedelta(hours=5, minutes=30))
+        local_value = datetime(date_parts[0], date_parts[1], date_parts[2], hour, int(minute_text))
+        return local_value.replace(tzinfo=india_timezone).astimezone(timezone.utc).replace(tzinfo=None)
     return parse_datetime(legacy_value)
 
 
