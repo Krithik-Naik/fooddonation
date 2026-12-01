@@ -10,7 +10,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from flask import (
-    Flask, abort, flash, jsonify, redirect, render_template, request, session, url_for,
+    Flask, abort, current_app, flash, jsonify, redirect, render_template, request, session, url_for,
 )
 from sqlalchemy import func, inspect, or_, text, update
 from werkzeug.utils import secure_filename
@@ -228,7 +228,9 @@ def create_app(test_config=None):
     @role_required("donor")
     def donor_dashboard():
         user = get_current_user()
-        donations = FoodDonation.query.filter_by(donor_id=user.id).order_by(FoodDonation.created_at.desc()).all()
+        donations = FoodDonation.query.filter_by(donor_id=user.id).filter(
+            FoodDonation.status != "expired"
+        ).order_by(FoodDonation.created_at.desc()).all()
         donation_ids = [donation.id for donation in donations]
         requests = FoodRequest.query.filter(FoodRequest.donation_id.in_(donation_ids)).order_by(
             FoodRequest.created_at.desc()
@@ -867,7 +869,13 @@ def expire_old_donations():
     ).all()
     if not expired:
         return
+    images_to_delete = []
     for donation in expired:
+        if not donation.requests:
+            if donation.image:
+                images_to_delete.append(donation.image)
+            db.session.delete(donation)
+            continue
         donation.status = "expired"
         for pending in donation.requests:
             if pending.request_status == "pending":
@@ -877,6 +885,18 @@ def expire_old_donations():
                     "the donation expired.", notification_type="expired",
                 ))
     db.session.commit()
+    upload_folder = Path(current_app.config["UPLOAD_FOLDER"]).resolve()
+    for image in images_to_delete:
+        image_path = Path(image)
+        if image_path.name != image:
+            continue
+        image_path = upload_folder / image_path
+        if image_path.parent.resolve() != upload_folder:
+            continue
+        try:
+            image_path.unlink()
+        except FileNotFoundError:
+            pass
 
 
 def notify_admins(message, notification_type):

@@ -2,7 +2,25 @@
 {% block title %}Contact us — FoodShare{% endblock %}
 {% block content %}
 <section class="page-hero compact-hero"><span class="eyebrow">WE'RE ALL EARS</span><h1>Say <span>hello.</span></h1><p>Questions, feedback, or a good idea for your neighbourhood? We're listening.</p></section>
-<section class="contact-layout section"><div class="contact-info"><div class="contact-note"><span class="contact-icon">✳</span><h2>Let's make good things happen.</h2><p>Send our team a note and we'll get back to you as soon as we can.</p></div><div class="contact-details"><span class="eyebrow">A NOTE ABOUT FOOD SAFETY</span><p>Donors are responsible for ensuring shared food is safe and accurately described. Always confirm pickup and handling details directly with the donor.</p></div></div>
+<section class="contact-layout section"><div class="contact-info"><div class="contact-note"><span class="contact-icon">✳</span><h2>Let's make good things happen.</h2><p>Send our team a note and we'll get back to you as soon as we can.</p></div><div class="contact-details"><span class="eyebrow">CALL THE ADMIN TEAM</span><p><a href="tel:8073689340">8073689340</a></p><p><a href="tel:7012769550">7012769550</a></p><p><a href="tel:7338224180">7338224180</a></p><p><a href="tel:8217481361">8217481361</a></p><span class="eyebrow">A NOTE ABOUT FOOD SAFETY</span><p>Donors are responsible for ensuring shared food is safe and accurately described. Always confirm pickup and handling details directly with the donor.</p></div></div>
   <form method="post" class="contact-form form-stack"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><label>Your name<input name="name" autocomplete="name" maxlength="120" required value="{{ request.form.get('name', '') }}"></label><label>Email address<input name="email" type="email" autocomplete="email" required value="{{ request.form.get('email', '') }}"></label><label>Your message<textarea name="message" rows="6" minlength="10" maxlength="3000" required>{{ request.form.get('message', '') }}</textarea></label><button class="button" type="submit">Send message <span>↗</span></button></form>
 </section>
+<section class="contact-places section" aria-labelledby="contact-places-title">
+  <div class="section-title-row"><div><span class="eyebrow">COMMUNITY CONTACTS</span><h2 id="contact-places-title">Call an NGO or hotel nearby.</h2><p>Search public OpenStreetMap listings for places that include a phone number. These are map listings, not FoodShare registrations.</p></div></div>
+  <form class="map-place-form" data-contact-place-search>
+    <label>Place type
+      <select name="place_type" data-contact-place-type>
+        <option value="all">NGOs and hotels</option>
+        <option value="community">NGOs and community organizations</option>
+        <option value="hotel">Hotels</option>
+      </select>
+    </label>
+    <label>City or area<input name="area" type="text" maxlength="120" placeholder="Enter a city or area" required data-contact-place-area></label>
+    <button class="button button-small" type="submit">Find phone numbers</button>
+  </form>
+  <p class="map-place-status" data-contact-place-status role="status">Searches places within 5 km. Your area is sent to OpenStreetMap services; coverage may be incomplete.</p>
+  <div class="map-place-results" data-contact-place-results></div>
+  <p class="map-attribution">Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a>.</p>
+</section>
+<script type="module" src="{{ url_for('static', filename='js/contact.js') }}"></script>
 {% endblock %}

@@ -2,6 +2,7 @@ import re
 import tempfile
 import unittest
 from datetime import datetime, timedelta
+from pathlib import Path
 
 from app import create_app, parse_donation_datetime
 from models import (
@@ -67,6 +68,29 @@ class FoodShareWorkflowTests(unittest.TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.data.count(b'style="width: 0%"'), 6)
+
+    def test_public_contact_page_shows_admin_numbers_without_exposing_member_numbers(self):
+        with self.app.app_context():
+            member = User(
+                full_name="Opted-in Member", email="opted-in@example.test",
+                phone="5550198765", role="donor", contact_sharing_enabled=True,
+            )
+            member.set_password("StrongPassword123!")
+            db.session.add(member)
+            admin = User.query.filter_by(email="admin@example.test").one()
+            admin.phone = "5550100000"
+            db.session.commit()
+
+        response = self.client.get("/contact")
+
+        self.assertEqual(response.status_code, 200)
+        for phone in (b"8073689340", b"7012769550", b"7338224180", b"8217481361"):
+            self.assertIn(phone, response.data)
+        self.assertIn(b"data-contact-place-search", response.data)
+        self.assertIn(b"not FoodShare registrations", response.data)
+        self.assertIn(b"static/js/contact.js", response.data)
+        self.assertNotIn(b"5550198765", response.data)
+        self.assertNotIn(b"5550100000", response.data)
 
     def test_admin_nearby_map_offers_all_local_place_types(self):
         with self.app.app_context():
@@ -590,18 +614,20 @@ class FoodShareWorkflowTests(unittest.TestCase):
         self.assertIn(b"555-0199", admin_dashboard.data)
         self.assertIn(b"Community Centre", admin_dashboard.data)
 
-    def test_expired_listings_are_marked_unavailable(self):
+    def test_expired_unrequested_listings_and_images_are_deleted(self):
         with self.app.app_context():
             donor = User(full_name="Expired Donor", email="expired@example.test", role="donor")
             donor.set_password("StrongPassword123!")
             db.session.add(donor)
             db.session.flush()
+            image_path = Path(self.upload_dir.name) / "expired.jpg"
+            image_path.write_bytes(b"test image")
             donation = FoodDonation(
                 donor_id=donor.id, food_name="Past-date meal", category="Bakery",
                 quantity=2, quantity_remaining=2, quantity_unit="servings",
                 preparation_datetime=datetime.now() - timedelta(days=2),
                 expiry_datetime=datetime.now() - timedelta(days=1),
-                pickup_address="Old address", status="available",
+                pickup_address="Old address", status="available", image=image_path.name,
             )
             db.session.add(donation)
             db.session.commit()
@@ -609,7 +635,42 @@ class FoodShareWorkflowTests(unittest.TestCase):
         response = self.client.get("/")
         self.assertEqual(response.status_code, 200)
         with self.app.app_context():
+            self.assertIsNone(db.session.get(FoodDonation, donation_id))
+        self.assertFalse(image_path.exists())
+
+    def test_expired_listings_with_requests_are_retained_and_closed(self):
+        with self.app.app_context():
+            donor = User(full_name="Requested Donor", email="requested@example.test", role="donor")
+            receiver = User(full_name="Requester", email="requester@example.test", role="receiver")
+            donor.set_password("StrongPassword123!")
+            receiver.set_password("StrongPassword123!")
+            db.session.add_all([donor, receiver])
+            db.session.flush()
+            donation = FoodDonation(
+                donor_id=donor.id, food_name="Requested meal", category="Bakery",
+                quantity=2, quantity_remaining=2, quantity_unit="servings",
+                preparation_datetime=datetime.now() - timedelta(days=2),
+                expiry_datetime=datetime.now() - timedelta(days=1),
+                pickup_address="Old address", status="available",
+            )
+            db.session.add(donation)
+            db.session.flush()
+            food_request = FoodRequest(
+                donation_id=donation.id, receiver_id=receiver.id, requested_quantity=1,
+            )
+            db.session.add(food_request)
+            db.session.commit()
+            donation_id = donation.id
+            request_id = food_request.id
+
+        self.login("requested@example.test")
+        response = self.client.get("/donor")
+        self.assertEqual(response.status_code, 200)
+        self.assertNotIn(b"Requested meal", response.data)
+        with self.app.app_context():
             self.assertEqual(db.session.get(FoodDonation, donation_id).status, "expired")
+            self.assertEqual(db.session.get(FoodRequest, request_id).request_status, "rejected")
+
     def test_admin_can_reset_a_member_password(self):
         with self.app.app_context():
             member = User(full_name="Reset Member", email="reset-member@example.test", role="receiver")
